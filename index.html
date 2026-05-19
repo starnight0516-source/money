@@ -123,17 +123,34 @@
         };
 
         function InvestmentPredictor() {
-          // 🔥 修正 1：拿掉 onChange 裡面的智障 Math.max 綁架邏輯，改為純字串控制，計算時才轉數字
-          const [totalBudget, setTotalBudget] = useState('2000000'); 
-          const [monthlyContribution, setMonthlyContribution] = useState('20000'); 
-          const [years, setYears] = useState(15);
-          const [isReinvesting, setIsReinvesting] = useState(true); 
-          const [isAdvancedMode, setIsAdvancedMode] = useState(false); 
-          const [selectedStrategy, setSelectedStrategy] = useState('steady');
+          // 🔥 修正 3：植入「VIP 記憶晶片 (LocalStorage)」，記住乾爹的每一筆設定
+          const [totalBudget, setTotalBudget] = useState(() => localStorage.getItem('twStock_totalBudget') || '2000000'); 
+          const [monthlyContribution, setMonthlyContribution] = useState(() => localStorage.getItem('twStock_monthlyContribution') || '20000'); 
+          const [years, setYears] = useState(() => parseInt(localStorage.getItem('twStock_years')) || 15);
+          const [isReinvesting, setIsReinvesting] = useState(() => {
+             const saved = localStorage.getItem('twStock_isReinvesting');
+             return saved !== null ? saved === 'true' : true;
+          }); 
+          const [isAdvancedMode, setIsAdvancedMode] = useState(() => {
+             const saved = localStorage.getItem('twStock_isAdvancedMode');
+             return saved !== null ? saved === 'true' : false;
+          }); 
+          const [selectedStrategy, setSelectedStrategy] = useState(() => localStorage.getItem('twStock_strategy') || 'steady');
+          
           const [projectionData, setProjectionData] = useState([]); 
           const [liveRadar, setLiveRadar] = useState([]); 
           const [isRefreshing, setIsRefreshing] = useState(false);
           const [connectionStatus, setConnectionStatus] = useState('connecting');
+
+          // 當乾爹修改任何設定時，立刻無情寫入瀏覽器記憶體
+          useEffect(() => {
+            localStorage.setItem('twStock_totalBudget', totalBudget);
+            localStorage.setItem('twStock_monthlyContribution', monthlyContribution);
+            localStorage.setItem('twStock_years', years.toString());
+            localStorage.setItem('twStock_isReinvesting', isReinvesting.toString());
+            localStorage.setItem('twStock_isAdvancedMode', isAdvancedMode.toString());
+            localStorage.setItem('twStock_strategy', selectedStrategy);
+          }, [totalBudget, monthlyContribution, years, isReinvesting, isAdvancedMode, selectedStrategy]);
 
           const ACTIVE_STRATEGIES = isAdvancedMode ? STRATEGIES.advanced : STRATEGIES.classic;
 
