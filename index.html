@@ -3,20 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>台股投資報酬預測分析系統 | 乾爹專屬完全體</title>
+    <title>台股投資預測分析系統 | 乾爹專屬完全體 (含回測)</title>
     
-    <!-- 引入 React, ReactDOM, Babel -->
     <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
     <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-    <!-- 引入 Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-
-    <!-- 引入 FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- 引入 Recharts 依賴 -->
+    
     <script src="https://unpkg.com/prop-types@15.8.1/prop-types.js"></script>
     <script src="https://unpkg.com/recharts@2.1.12/umd/Recharts.js"></script>
 
@@ -25,7 +19,6 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        /* 針對戰情室的深色捲軸 */
         .dark-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
         .dark-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -36,105 +29,45 @@
 
     <script type="text/babel">
         const { useState, useEffect } = React;
-        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip: RechartsTooltip, Legend, ResponsiveContainer } = window.Recharts;
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip: RechartsTooltip, Legend, ResponsiveContainer, ReferenceDot } = window.Recharts;
 
-        // 🔥 乾爹專屬：企業級自動記憶 Hook (封裝 LocalStorage 讀寫邏輯，極致專業)
+        // 企業級自動記憶 Hook
         function useLocalStorage(key, initialValue) {
           const [storedValue, setStoredValue] = useState(() => {
             try {
               const item = window.localStorage.getItem(key);
               return item !== null ? JSON.parse(item) : initialValue;
             } catch (error) {
-              console.warn("記憶體讀取失敗，載入預設值:", error);
               return initialValue;
             }
           });
-
           const setValue = (value) => {
             try {
               const valueToStore = value instanceof Function ? value(storedValue) : value;
               setStoredValue(valueToStore);
               window.localStorage.setItem(key, JSON.stringify(valueToStore));
-            } catch (error) {
-              console.warn("寫入記憶體失敗 (可能處於沙盒限制):", error);
-            }
+            } catch (error) {}
           };
-
           return [storedValue, setValue];
         }
 
-        // 策略庫 (雙引擎完整版)
+        // 策略庫
         const STRATEGIES = {
           classic: {
-            conservative: {
-              id: 'conservative', name: '保守型 (國民制服版)', icon: <i className="fa-solid fa-shield-halved text-xl text-blue-500"></i>, color: '#3b82f6',
-              description: '追求資金安全與穩定配息，適合無法承受大幅波動的投資人。', targetReturn: 0.055, yieldRate: 0.05, growthRate: 0.005,
-              reference: '參考 0056 等老牌高息ETF，長期平均殖利率約5~6%，資本利得空間較小。', volatility: '低', mdd: '-25%',
-              specificTargets: [
-                { symbol: '0056', name: '元大高股息', reason: '老牌高股息，配息穩定', percentage: 40 },
-                { symbol: '00878', name: '國泰永續高股息', reason: 'ESG選股，抗跌性強', percentage: 40 },
-                { symbol: '2886', name: '兆豐金', reason: '官股金控，獲利與配息穩健', percentage: 20 }
-              ]
-            },
-            steady: {
-              id: 'steady', name: '穩健型 (國民制服版)', icon: <i className="fa-solid fa-arrow-trend-up text-xl text-emerald-500"></i>, color: '#10b981',
-              description: '平衡風險與報酬，適合希望資產穩步增長且能承受中度波動的投資人。', targetReturn: 0.08, yieldRate: 0.04, growthRate: 0.04,
-              reference: '參考 0050 搭配高息ETF配置，台股大盤過去15年含息年化報酬約為8~9%。', volatility: '中', mdd: '-35%',
-              specificTargets: [
-                { symbol: '0050', name: '元大台灣50', reason: '網羅台股前50大企業，跟隨大盤成長', percentage: 40 },
-                { symbol: '00713', name: '元大台灣高息低波', reason: '低波動因子，平衡市場風險', percentage: 40 },
-                { symbol: '2412', name: '中華電', reason: '公用事業龍頭，營收防禦性極佳', percentage: 20 }
-              ]
-            },
-            growth: {
-              id: 'growth', name: '成長型 (國民制服版)', icon: <i className="fa-solid fa-rocket text-xl text-purple-500"></i>, color: '#8b5cf6',
-              description: '追求資本利得最大化，適合年輕或能承受較高風險與波動的投資人。', targetReturn: 0.12, yieldRate: 0.02, growthRate: 0.10,
-              reference: '參考台積電與半導體ETF，盈餘成長強勁，長期年化資本利得具備達10%以上潛力。', volatility: '高', mdd: '-50%',
-              specificTargets: [
-                { symbol: '2330', name: '台積電', reason: '全球晶圓代工龍頭，AI趨勢核心', percentage: 50 },
-                { symbol: '00881', name: '國泰台灣5G+', reason: '集中投資台灣5G與半導體供應鏈', percentage: 30 },
-                { symbol: '2382', name: '廣達', reason: 'AI伺服器組裝大廠，成長動能強', percentage: 20 }
-              ]
-            }
+            conservative: { id: 'conservative', name: '保守型 (國民制服版)', icon: <i className="fa-solid fa-shield-halved text-xl text-blue-500"></i>, color: '#3b82f6', description: '追求資金安全與穩定配息。', targetReturn: 0.055, yieldRate: 0.05, growthRate: 0.005, specificTargets: [{ symbol: '0056', name: '元大高股息', percentage: 40 }, { symbol: '00878', name: '國泰永續高股息', percentage: 40 }, { symbol: '2886', name: '兆豐金', percentage: 20 }] },
+            steady: { id: 'steady', name: '穩健型 (國民制服版)', icon: <i className="fa-solid fa-arrow-trend-up text-xl text-emerald-500"></i>, color: '#10b981', description: '平衡風險與報酬，資產穩步增長。', targetReturn: 0.08, yieldRate: 0.04, growthRate: 0.04, specificTargets: [{ symbol: '0050', name: '元大台灣50', percentage: 40 }, { symbol: '00713', name: '元大台灣高息低波', percentage: 40 }, { symbol: '2412', name: '中華電', percentage: 20 }] },
+            growth: { id: 'growth', name: '成長型 (國民制服版)', icon: <i className="fa-solid fa-rocket text-xl text-purple-500"></i>, color: '#8b5cf6', description: '追求資本利得最大化。', targetReturn: 0.12, yieldRate: 0.02, growthRate: 0.10, specificTargets: [{ symbol: '2330', name: '台積電', percentage: 50 }, { symbol: '00881', name: '國泰台灣5G+', percentage: 30 }, { symbol: '2382', name: '廣達', percentage: 20 }] }
           },
           advanced: {
-            conservative: {
-              id: 'conservative', name: '保守型 (老司機月配版)', icon: <i className="fa-solid fa-shield-cat text-xl text-blue-600"></i>, color: '#2563eb',
-              description: '暴力高息月月配，外加美國公債做大崩盤肉墊。', targetReturn: 0.07, yieldRate: 0.065, growthRate: 0.005,
-              reference: '00919/00929 提供強大配息火力，美債提供股災負相關保護。', volatility: '低', mdd: '-20%',
-              specificTargets: [
-                { symbol: '00919', name: '群益台灣精選高息', reason: '殖利率常破8%，卡位配息旺季', percentage: 40 },
-                { symbol: '00929', name: '復華台灣科技優息', reason: '月月配息，現金流爽度極高', percentage: 40 },
-                { symbol: '00679B', name: '元大美債20年', reason: '教科書級避險，賺取無風險高息', percentage: 20 }
-              ]
-            },
-            steady: {
-              id: 'steady', name: '穩健型 (內行省錢含神山)', icon: <i className="fa-regular fa-gem text-xl text-emerald-600"></i>, color: '#059669',
-              description: '買最便宜的大盤ETF，並親自持刀直上護國神山。', targetReturn: 0.09, yieldRate: 0.04, growthRate: 0.05,
-              reference: '踢掉內扣貴的0050改買006208，並將防禦部位換成台積電攻擊手。', volatility: '中偏高', mdd: '-40%',
-              specificTargets: [
-                { symbol: '006208', name: '富邦台50', reason: '跟0050一模一樣，但內扣費用省一半', percentage: 40 },
-                { symbol: '00713', name: '元大高息低波', reason: '空頭時的鐵布衫，防禦力最強', percentage: 40 },
-                { symbol: '2330', name: '台積電', reason: '大老親自抱大腿，不被ETF稀釋漲幅', percentage: 20 }
-              ]
-            },
-            growth: {
-              id: 'growth', name: '成長型 (降維打擊美國爸)', icon: <i className="fa-solid fa-fighter-jet text-xl text-purple-600"></i>, color: '#7c3aed',
-              description: '跨海狙擊！直接買下主宰世界的美國科技巨頭。', targetReturn: 0.15, yieldRate: 0.01, growthRate: 0.14,
-              reference: '加入 FANG+ 與 NASDAQ 指數，直接當輝達、蘋果、微軟的股東。', volatility: '極高', mdd: '-55%',
-              specificTargets: [
-                { symbol: '00757', name: '統一FANG+', reason: '直接打包美股最強十大科技巨頭', percentage: 40 },
-                { symbol: '2330', name: '台積電', reason: '穩守台灣科技命脈', percentage: 30 },
-                { symbol: '00662', name: '富邦NASDAQ', reason: '網羅美國科技股，分散單一公司風險', percentage: 30 }
-              ]
-            }
+            conservative: { id: 'conservative', name: '保守型 (老司機月配)', icon: <i className="fa-solid fa-shield-cat text-xl text-blue-600"></i>, color: '#2563eb', description: '暴力高息月月配+美債防護。', targetReturn: 0.07, yieldRate: 0.065, growthRate: 0.005, specificTargets: [{ symbol: '00919', name: '群益台灣精選高息', percentage: 40 }, { symbol: '00929', name: '復華台灣科技優息', percentage: 40 }, { symbol: '00679B', name: '元大美債20年', percentage: 20 }] },
+            steady: { id: 'steady', name: '穩健型 (內行含神山)', icon: <i className="fa-regular fa-gem text-xl text-emerald-600"></i>, color: '#059669', description: '低內扣大盤ETF+台積電攻擊。', targetReturn: 0.09, yieldRate: 0.04, growthRate: 0.05, specificTargets: [{ symbol: '006208', name: '富邦台50', percentage: 40 }, { symbol: '00713', name: '元大高息低波', percentage: 40 }, { symbol: '2330', name: '台積電', percentage: 20 }] },
+            growth: { id: 'growth', name: '成長型 (降維打擊)', icon: <i className="fa-solid fa-fighter-jet text-xl text-purple-600"></i>, color: '#7c3aed', description: '跨海狙擊美國科技巨頭。', targetReturn: 0.15, yieldRate: 0.01, growthRate: 0.14, specificTargets: [{ symbol: '00757', name: '統一FANG+', percentage: 40 }, { symbol: '2330', name: '台積電', percentage: 30 }, { symbol: '00662', name: '富邦NASDAQ', percentage: 30 }] }
           }
         };
 
-        // 數學引擎 (加入標準差與布林通道計算)
+        // 數學引擎
         const calculateMetrics = (prices) => {
           if (prices.length < 20) return { rsi: 50, bias: 0, bbUpper: 0, bbLower: 0, sma20: 0 };
-          
           let gains = 0, losses = 0;
           for (let i = prices.length - 14; i < prices.length; i++) {
             const diff = prices[i] - prices[i - 1];
@@ -153,23 +86,41 @@
           const bbUpper = (sma20 + 2 * stdDev).toFixed(1);
           const bbLower = (sma20 - 2 * stdDev).toFixed(1);
 
-          return { rsi, bias, bbUpper, bbLower, sma20 };
+          return { rsi: Number(rsi), bias: Number(bias), bbUpper, bbLower, sma20 };
         };
 
+        const formatCurrency = (value) => new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 }).format(value);
+
         function InvestmentPredictor() {
-          // 💎 套用全新升級的 Hook，讓程式碼乾淨如洗，且自動記憶！
-          // (使用新 Key 避免讀到舊版本的髒資料)
+          const [activeTab, setActiveTab] = useLocalStorage('proStock_tab', 'live'); 
+
+          // 直播雷達狀態
           const [totalBudget, setTotalBudget] = useLocalStorage('proStock_budget', '2000000'); 
           const [monthlyContribution, setMonthlyContribution] = useLocalStorage('proStock_monthly', '20000'); 
           const [years, setYears] = useLocalStorage('proStock_years', 15);
           const [isReinvesting, setIsReinvesting] = useLocalStorage('proStock_reinvest', true); 
           const [isAdvancedMode, setIsAdvancedMode] = useLocalStorage('proStock_advanced', false); 
           const [selectedStrategy, setSelectedStrategy] = useLocalStorage('proStock_strategy', 'steady');
-          
           const [projectionData, setProjectionData] = useState([]); 
           const [liveRadar, setLiveRadar] = useState([]); 
           const [isRefreshing, setIsRefreshing] = useState(false);
           const [connectionStatus, setConnectionStatus] = useState('connecting');
+
+          // 🔥 乾爹專屬：演算法大腦參數控制台
+          const [algoParams, setAlgoParams] = useLocalStorage('proStock_algoParams', {
+            buyRsi: 35,
+            sellRsi: 75,
+            buyBias: -3.0,
+            sellBias: 4.0,
+            stopLoss: 8.0 // 停損 % 數
+          });
+
+          // 回測狀態
+          const [backtestSymbol, setBacktestSymbol] = useLocalStorage('proStock_btSymbol', '2330');
+          const [isBacktesting, setIsBacktesting] = useState(false);
+          const [btResult, setBtResult] = useState(null);
+          const [btError, setBtError] = useState('');
+          const [showTradeLog, setShowTradeLog] = useState(false); 
 
           const ACTIVE_STRATEGIES = isAdvancedMode ? STRATEGIES.advanced : STRATEGIES.classic;
 
@@ -178,77 +129,166 @@
             setter(val);
           };
 
+          const handleAlgoParamChange = (key, value) => {
+            setAlgoParams(prev => ({ ...prev, [key]: Number(value) }));
+          };
+
           const fetchRealLiveRadar = async (strategyId) => {
-            setIsRefreshing(true);
-            setConnectionStatus('connecting');
+            if(activeTab !== 'live') return;
+            setIsRefreshing(true); setConnectionStatus('connecting');
             const targets = ACTIVE_STRATEGIES[strategyId].specificTargets;
             const startDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
             try {
               const liveDataPromises = targets.map(async (target) => {
                 const url = `https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${target.symbol}&start_date=${startDate}`;
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 8000); 
-                const response = await fetch(url, { signal: controller.signal });
-                clearTimeout(timeoutId);
-
-                if (!response.ok) throw new Error('API 連線異常');
+                const response = await fetch(url);
                 const json = await response.json();
                 if (json.status !== 200 || !json.data || json.data.length === 0) throw new Error(`無資料`);
 
                 const closePrices = json.data.map(day => day.close);
-                if (closePrices.length < 20) throw new Error('資料不足');
-                
                 const currentPrice = closePrices[closePrices.length - 1];
                 const prevPrice = closePrices[closePrices.length - 2];
                 const change = (currentPrice - prevPrice).toFixed(1);
                 const changePercent = ((change / prevPrice) * 100).toFixed(2);
-                const lastDate = json.data[json.data.length - 1].date;
                 
                 const { rsi, bias, bbUpper, bbLower, sma20 } = calculateMetrics(closePrices);
-
-                const targetBuyPrice = (sma20 * 0.95).toFixed(1);
-                const targetSellPrice = (sma20 * 1.05).toFixed(1);
+                const targetBuyPrice = (sma20 * (1 + (algoParams.buyBias / 100))).toFixed(1);
+                const targetSellPrice = (sma20 * (1 + (algoParams.sellBias / 100))).toFixed(1);
+                const stopLossPrice = (currentPrice * (1 - (algoParams.stopLoss / 100))).toFixed(1);
                 
-                let action = '觀望 (Hold)';
+                let action = '觀望 (Hold)'; 
                 let actionColor = 'text-slate-400 bg-slate-800/50 border-slate-700'; 
-                let advice = '多看少做，手綁起來別亂動。';
+                let advice = '參數未達標，綁起手來別亂動。';
                 
-                if (rsi < 35 || bias < -3) {
-                  action = '強烈買進 (Buy)'; actionColor = 'text-red-400 bg-red-500/10 border-red-500/30'; 
-                  advice = '指標超賣！已跌破支撐，乾爹備好戰備金！';
-                } else if (rsi > 75 || bias > 4) {
-                  action = '分批獲利 (Sell)'; actionColor = 'text-green-400 bg-green-500/10 border-green-500/30'; 
-                  advice = '短線過熱！擦鞋童都在聊了，建議減碼落袋。';
+                // 💎 套用自訂參數
+                if (rsi < algoParams.buyRsi || bias < algoParams.buyBias) { 
+                    action = '抄底買進 (Buy)'; actionColor = 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'; advice = `觸及乾爹買進濾網！準備戰備金！`; 
+                }
+                else if (rsi > algoParams.sellRsi || bias > algoParams.sellBias) { 
+                    action = '過熱停利 (Sell)'; actionColor = 'text-orange-400 bg-orange-500/10 border-orange-500/30'; advice = `達標乾爹停利線！無情倒貨落袋。`; 
                 }
 
-                return { 
-                  ...target, price: currentPrice.toFixed(1), change, changePercent, lastDate, 
-                  rsi, bias, bbUpper, bbLower, buyPrice: targetBuyPrice, sellPrice: targetSellPrice, 
-                  action, actionColor, advice 
-                };
+                return { ...target, price: currentPrice.toFixed(1), change, changePercent, lastDate: json.data[json.data.length - 1].date, rsi, bias, bbUpper, bbLower, buyPrice: targetBuyPrice, sellPrice: targetSellPrice, stopLossPrice, action, actionColor, advice };
               });
-
               const results = await Promise.all(liveDataPromises);
-              setLiveRadar(results);
-              setConnectionStatus('live'); 
+              setLiveRadar(results); setConnectionStatus('live'); 
             } catch (error) {
               setConnectionStatus('error');
-              setLiveRadar(targets.map(t => ({
-                 ...t, price: '---', change: '0', changePercent: '0', rsi: '--', bias: '--', 
-                 bbUpper: '--', bbLower: '--', buyPrice: '--', sellPrice: '--',
-                 action: '網路受限', actionColor: 'text-orange-400 bg-orange-500/10 border-orange-500/30',
-                 advice: '沙盒防火牆阻擋，請匯出檔案至本地執行取得真實報價。'
-              })));
+              setLiveRadar(targets.map(t => ({ ...t, price: '---', change: '0', changePercent: '0', rsi: '--', bias: '--', bbUpper: '--', bbLower: '--', buyPrice: '--', sellPrice: '--', stopLossPrice: '--', action: '網路受限', actionColor: 'text-red-400 bg-red-500/10 border-red-500/30', advice: '沙盒阻擋，請於本地執行。' })));
+            } finally { setIsRefreshing(false); }
+          };
+
+          // 回測邏輯引擎
+          const runBacktest = async () => {
+            if(!backtestSymbol) return;
+            setIsBacktesting(true); setBtError(''); setBtResult(null);
+            setShowTradeLog(false);
+            
+            const startDate = new Date(Date.now() - 1200 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const url = `https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${backtestSymbol}&start_date=${startDate}`;
+
+            try {
+              const response = await fetch(url);
+              const json = await response.json();
+              if (json.status !== 200 || !json.data || json.data.length < 50) throw new Error('歷史資料不足以進行回測');
+
+              const historicalData = json.data;
+              const initialCapital = 1000000;
+              let cash = initialCapital;
+              let shares = 0;
+              let maxEquity = initialCapital;
+              let mdd = 0;
+              let winTrades = 0;
+              let lossTrades = 0;
+              let totalTrades = 0;
+              let lastBuyPrice = 0;
+              
+              const chartData = [];
+              const tradeLog = []; 
+              const startPrice = historicalData[25].close; 
+
+              for(let i = 25; i < historicalData.length; i++) {
+                const currentData = historicalData.slice(0, i + 1);
+                const prices = currentData.map(d => d.close);
+                const metrics = calculateMetrics(prices);
+                const price = prices[prices.length - 1];
+                const date = historicalData[i].date;
+                let actionType = 'hold';
+
+                let isStopLossTriggered = false;
+                if (shares > 0) {
+                    const currentReturnPercent = ((price - lastBuyPrice) / lastBuyPrice) * 100;
+                    if (currentReturnPercent <= -algoParams.stopLoss) {
+                        isStopLossTriggered = true;
+                    }
+                }
+
+                if (shares === 0 && (metrics.rsi < algoParams.buyRsi || metrics.bias < algoParams.buyBias)) {
+                   shares = Math.floor(cash / price);
+                   cash -= shares * price;
+                   lastBuyPrice = price;
+                   actionType = 'buy';
+                   tradeLog.push({ date, type: '買進 (抄底)', price, returnVal: '-' });
+                } 
+                else if (shares > 0 && isStopLossTriggered) {
+                   cash += shares * price;
+                   lossTrades++;
+                   totalTrades++;
+                   const returnPercent = (((price - lastBuyPrice) / lastBuyPrice) * 100).toFixed(1);
+                   tradeLog.push({ date, type: '賣出 (停損)', price, returnVal: `${returnPercent}%` });
+                   shares = 0;
+                   actionType = 'stopLoss';
+                }
+                else if (shares > 0 && (metrics.rsi > algoParams.sellRsi || metrics.bias > algoParams.sellBias)) {
+                   cash += shares * price;
+                   if (price > lastBuyPrice) winTrades++; else lossTrades++;
+                   totalTrades++;
+                   const returnPercent = (((price - lastBuyPrice) / lastBuyPrice) * 100).toFixed(1);
+                   tradeLog.push({ date, type: '賣出 (停利)', price, returnVal: `${returnPercent}%` });
+                   shares = 0;
+                   actionType = 'sell';
+                }
+
+                const equity = cash + (shares * price);
+                const holdEquity = (initialCapital / startPrice) * price;
+
+                if (equity > maxEquity) maxEquity = equity;
+                const drawdown = ((maxEquity - equity) / maxEquity) * 100;
+                if (drawdown > mdd) mdd = drawdown;
+
+                chartData.push({
+                   date,
+                   '量化策略權益': Math.round(equity),
+                   '傻瓜死抱權益': Math.round(holdEquity),
+                   action: actionType
+                });
+              }
+
+              const finalEquity = chartData[chartData.length - 1]['量化策略權益'];
+              const finalHoldEquity = chartData[chartData.length - 1]['傻瓜死抱權益'];
+              const totalReturn = ((finalEquity - initialCapital) / initialCapital * 100).toFixed(1);
+              const holdReturn = ((finalHoldEquity - initialCapital) / initialCapital * 100).toFixed(1);
+              const winRate = totalTrades > 0 ? ((winTrades / totalTrades) * 100).toFixed(1) : 0;
+
+              setBtResult({
+                 initialCapital, finalEquity, finalHoldEquity, totalReturn, holdReturn,
+                 mdd: mdd.toFixed(1), winRate, totalTrades, lossTrades, chartData, tradeLog
+              });
+
+            } catch (error) {
+              setBtError(error.message || '連線失敗或無此代碼資料');
             } finally {
-              setIsRefreshing(false);
+              setIsBacktesting(false);
             }
           };
 
           useEffect(() => {
-            generateProjections();
-            fetchRealLiveRadar(selectedStrategy); 
-          }, [totalBudget, monthlyContribution, years, isReinvesting, selectedStrategy, isAdvancedMode]);
+            if(activeTab === 'live') {
+                generateProjections();
+                fetchRealLiveRadar(selectedStrategy);
+            }
+          }, [totalBudget, monthlyContribution, years, isReinvesting, selectedStrategy, isAdvancedMode, activeTab]);
 
           const generateProjections = () => {
             const data = [];
@@ -263,7 +303,6 @@
             for (let i = 1; i <= years; i++) {
               let annualContribution = parsedMonthly * 12;
               if (annualContribution > remainingBudget) annualContribution = remainingBudget;
-              
               remainingBudget -= annualContribution;
               totalInvested += annualContribution;
 
@@ -288,310 +327,345 @@
             setProjectionData(data);
           };
 
-          const formatCurrency = (value) => new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', maximumFractionDigits: 0 }).format(value);
-
           return (
             <div className="min-h-screen p-4 md:p-6 lg:p-8 font-sans bg-slate-100">
               <div className="max-w-[1400px] mx-auto space-y-6">
                 
-                {/* 頂部標題 */}
-                <header className="bg-white p-5 lg:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-3">
-                      <i className="fa-solid fa-chart-line text-blue-600"></i>
-                      台股量化戰略指揮中心
-                    </h1>
-                    <p className="text-slate-500 mt-1.5 text-sm font-medium">基於歷史回測與大數據演算之資產配置 (彭博終端機架構版)</p>
+                {/* 頂部導航與頁籤 */}
+                <header className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                  <div className="p-5 lg:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100">
+                      <div>
+                        <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-3">
+                          <i className="fa-solid fa-layer-group text-blue-600"></i>
+                          大老專屬量化指揮中心
+                        </h1>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm text-slate-600 bg-amber-50 px-4 py-2 rounded-lg border border-amber-200 font-bold shadow-sm">
+                        <i className="fa-solid fa-crown text-amber-500"></i> VIP 通道
+                      </div>
                   </div>
-                  <div className="flex items-center gap-2 text-sm text-slate-600 bg-amber-50 px-4 py-2 rounded-lg border border-amber-200 font-bold shadow-sm">
-                    <i className="fa-solid fa-crown text-amber-500"></i> 課金大老專屬模組
+                  <div className="flex bg-slate-50">
+                      <button onClick={() => setActiveTab('live')} className={`flex-1 py-4 text-center font-bold tracking-wide transition-colors ${activeTab === 'live' ? 'bg-blue-600 text-white shadow-inner' : 'text-slate-500 hover:bg-slate-100'}`}>
+                          <i className="fa-solid fa-satellite-dish mr-2"></i>實戰指揮中心 (看現在)
+                      </button>
+                      <button onClick={() => setActiveTab('backtest')} className={`flex-1 py-4 text-center font-bold tracking-wide transition-colors ${activeTab === 'backtest' ? 'bg-slate-800 text-white shadow-inner' : 'text-slate-500 hover:bg-slate-100'}`}>
+                          <i className="fa-solid fa-clock-rotate-left mr-2"></i>歷史回測照妖鏡 (算過去)
+                      </button>
                   </div>
                 </header>
 
-                {/* 上半部：配置與預測區 */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  
-                  {/* 左側：輸入與策略設定 */}
-                  <div className="lg:col-span-4 space-y-6">
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                      <h2 className="text-base font-black text-slate-800 mb-4 flex items-center gap-2">
-                        <i className="fa-solid fa-sack-dollar text-emerald-500"></i> 資金部屬計畫
-                      </h2>
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">總預計投入金額 (TWD)</label>
-                          <input 
-                            type="text" 
-                            value={totalBudget}
-                            onChange={handleNumberInput(setTotalBudget)}
-                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all font-mono text-lg font-bold text-slate-800 placeholder-slate-300"
-                            placeholder="請輸入總預算..."
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase tracking-wider">每月扣款金額 (TWD)</label>
-                          <input 
-                            type="text" 
-                            value={monthlyContribution}
-                            onChange={handleNumberInput(setMonthlyContribution)}
-                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all font-mono text-lg font-bold text-slate-800 placeholder-slate-300"
-                            placeholder="請輸入每月扣款..."
-                          />
-                          {(Number(monthlyContribution) > 0 && Number(totalBudget) > 0) && (
-                            <p className="text-xs text-blue-600 mt-2 font-bold bg-blue-50 px-2 py-1 inline-block rounded">
-                              <i className="fa-solid fa-stopwatch mr-1"></i> 預計 {Math.ceil(Number(totalBudget) / Number(monthlyContribution))} 個月完成建倉
-                            </p>
-                          )}
-                        </div>
-                        <div className="pt-2">
-                          <div className="flex justify-between items-end mb-2">
-                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
-                              <i className="fa-solid fa-calendar-days text-blue-500"></i> 投資年限
-                            </label>
-                            <span className="text-lg font-black text-blue-600">{years} 年</span>
-                          </div>
-                          <input 
-                            type="range" min="1" max="40" value={years}
-                            onChange={(e) => setYears(parseInt(e.target.value))}
-                            className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* 策略選擇 */}
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-                      <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
-                        <h2 className="text-base font-black text-slate-800">戰略配置引擎</h2>
-                        <div 
-                          className={`flex items-center gap-2 px-2 py-1 rounded-md border cursor-pointer transition-all shadow-sm ${isAdvancedMode ? 'bg-orange-50 border-orange-200 hover:bg-orange-100' : 'bg-blue-50 border-blue-200 hover:bg-blue-100'}`} 
-                          onClick={() => setIsAdvancedMode(!isAdvancedMode)}
-                        >
-                          <i className={`fa-solid ${isAdvancedMode ? 'fa-fire text-orange-500' : 'fa-seedling text-blue-500'}`}></i>
-                          <span className={`text-[11px] font-black uppercase tracking-wide ${isAdvancedMode ? 'text-orange-700' : 'text-blue-700'}`}>
-                            {isAdvancedMode ? '老司機進階' : '國民制服'}
-                          </span>
-                          <div className={`relative inline-flex h-3 w-6 items-center rounded-full transition-colors ${isAdvancedMode ? 'bg-orange-500' : 'bg-blue-400'}`}>
-                            <span className={`inline-block h-2 w-2 transform rounded-full bg-white transition-transform ${isAdvancedMode ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 mb-5">
-                        {Object.values(ACTIVE_STRATEGIES).map(strategy => (
-                          <button
-                            key={strategy.id} onClick={() => setSelectedStrategy(strategy.id)}
-                            className={`w-full flex items-center p-2.5 rounded-xl border-2 text-left transition-all duration-200 ${
-                              selectedStrategy === strategy.id 
-                                ? `${isAdvancedMode ? 'border-orange-400 bg-orange-50' : 'border-blue-500 bg-blue-50'} shadow-sm` 
-                                : 'border-slate-100 hover:border-slate-300 hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="mr-3 flex items-center justify-center w-10 h-10">
-                              {strategy.icon}
+                {/* ===================== TAB 1: 實戰指揮中心 ===================== */}
+                {activeTab === 'live' && (
+                  <div className="animate-[fadeIn_0.3s_ease-in-out]">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
+                      <div className="lg:col-span-4 space-y-6">
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                          <h2 className="text-base font-black text-slate-800 mb-4 flex items-center gap-2">
+                            <i className="fa-solid fa-sack-dollar text-emerald-500"></i> 資金部屬計畫
+                          </h2>
+                          <div className="space-y-4">
+                            <div>
+                              <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">總預計投入 (TWD)</label>
+                              <input type="text" value={totalBudget} onChange={handleNumberInput(setTotalBudget)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono text-lg font-bold" />
                             </div>
                             <div>
-                              <h3 className="font-bold text-slate-800 text-sm">{strategy.name}</h3>
-                              <p className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">{strategy.description}</p>
+                              <label className="block text-xs font-bold text-slate-500 mb-1.5 uppercase">每月扣款 (TWD)</label>
+                              <input type="text" value={monthlyContribution} onChange={handleNumberInput(setMonthlyContribution)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none font-mono text-lg font-bold" />
                             </div>
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                        <h3 className="font-bold text-slate-700 mb-2.5 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                          <i className="fa-solid fa-list-check text-slate-400"></i> 每月實戰扣款清單
-                        </h3>
-                        <div className="space-y-2">
-                          {ACTIVE_STRATEGIES[selectedStrategy].specificTargets.map((target, idx) => {
-                            const parsedMonthly = Number(monthlyContribution) || 0;
-                            const allocateAmount = Math.floor(parsedMonthly * (target.percentage / 100));
-                            return (
-                              <div key={idx} className="flex justify-between items-center bg-white p-2 rounded-lg border border-slate-200 shadow-sm">
-                                <div className="flex flex-col">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="text-[10px] font-black text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">{target.symbol}</span>
-                                    <span className="text-xs font-bold text-slate-800">{target.name}</span>
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <div className="font-black text-blue-600 font-mono text-sm">{formatCurrency(allocateAmount)}</div>
-                                  <div className="text-[9px] text-slate-400 font-bold">{target.percentage}% 配置</div>
-                                </div>
+                            <div className="pt-2">
+                              <div className="flex justify-between items-end mb-2">
+                                <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-2"><i className="fa-solid fa-calendar-days text-blue-500"></i> 投資年限</label>
+                                <span className="text-lg font-black text-blue-600">{years} 年</span>
                               </div>
-                            );
-                          })}
+                              <input type="range" min="1" max="40" value={years} onChange={(e) => setYears(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* 右側：圖表與明細 */}
-                  <div className="lg:col-span-8 flex flex-col gap-6">
-                    <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex-grow flex flex-col">
-                      <div className="flex flex-wrap justify-between items-center gap-4 mb-4">
-                        <div>
-                          <h2 className="text-base font-black text-slate-800 flex items-center gap-2">
-                            <i className="fa-solid fa-chart-area text-blue-500"></i> 資產成長預測軌跡
-                          </h2>
-                        </div>
-                        <div className="flex items-center gap-2.5 bg-blue-50/80 px-3 py-1.5 rounded-lg border border-blue-100 cursor-pointer shadow-sm hover:bg-blue-100 transition-colors" onClick={() => setIsReinvesting(!isReinvesting)}>
-                          <i className="fa-solid fa-money-bill-trend-up text-blue-600 text-sm"></i>
-                          <span className="text-xs font-bold text-blue-800">股息自動滾入 (DRIP)</span>
-                          <div className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors ${isReinvesting ? 'bg-blue-600' : 'bg-slate-300'}`}>
-                            <span className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white transition-transform shadow-sm ${isReinvesting ? 'translate-x-4' : 'translate-x-1'}`} />
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                          <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
+                            <h2 className="text-base font-black text-slate-800">戰略配置引擎</h2>
+                            <div className={`flex items-center gap-2 px-2 py-1 rounded-md border cursor-pointer transition-all shadow-sm ${isAdvancedMode ? 'bg-orange-50 border-orange-200' : 'bg-blue-50 border-blue-200'}`} onClick={() => setIsAdvancedMode(!isAdvancedMode)}>
+                              <i className={`fa-solid ${isAdvancedMode ? 'fa-fire text-orange-500' : 'fa-seedling text-blue-500'}`}></i>
+                              <span className={`text-[11px] font-black uppercase tracking-wide ${isAdvancedMode ? 'text-orange-700' : 'text-blue-700'}`}>{isAdvancedMode ? '老司機' : '國民制服'}</span>
+                            </div>
+                          </div>
+                          <div className="space-y-2.5 mb-5">
+                            {Object.values(ACTIVE_STRATEGIES).map(strategy => (
+                              <button key={strategy.id} onClick={() => setSelectedStrategy(strategy.id)} className={`w-full flex items-center p-2.5 rounded-xl border-2 text-left transition-all ${selectedStrategy === strategy.id ? (isAdvancedMode ? 'border-orange-400 bg-orange-50 shadow-sm' : 'border-blue-500 bg-blue-50 shadow-sm') : 'border-slate-100 hover:bg-slate-50'}`}>
+                                <div className="mr-3 flex items-center justify-center w-10 h-10">{strategy.icon}</div>
+                                <div><h3 className="font-bold text-slate-800 text-sm">{strategy.name}</h3></div>
+                              </button>
+                            ))}
                           </div>
                         </div>
                       </div>
-                      
-                      <div className="flex-grow min-h-[300px] w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <LineChart data={projectionData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                            <XAxis dataKey="year" tickFormatter={(v) => `第${v}年`} stroke="#94a3b8" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={{stroke: '#e2e8f0'}} />
-                            <YAxis tickFormatter={(v) => `${(v / 10000).toFixed(0)}萬`} stroke="#94a3b8" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={{stroke: '#e2e8f0'}} width={55} />
-                            <RechartsTooltip formatter={(value) => [new Intl.NumberFormat('zh-TW', {style: 'currency', currency: 'TWD', maximumFractionDigits: 0}).format(value), '']} contentStyle={{borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}} />
-                            <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
-                            
-                            <Line type="monotone" dataKey="totalInvested" name="累計投入" stroke="#94a3b8" strokeWidth={2} strokeDasharray="5 5" dot={false} />
-                            <Line type="monotone" dataKey="conservative" name={ACTIVE_STRATEGIES.conservative.name.split(' ')[0]} stroke={ACTIVE_STRATEGIES.conservative.color} strokeWidth={selectedStrategy === 'conservative' ? 4 : 2} opacity={selectedStrategy === 'conservative' ? 1 : 0.3} dot={false} />
-                            <Line type="monotone" dataKey="steady" name={ACTIVE_STRATEGIES.steady.name.split(' ')[0]} stroke={ACTIVE_STRATEGIES.steady.color} strokeWidth={selectedStrategy === 'steady' ? 4 : 2} opacity={selectedStrategy === 'steady' ? 1 : 0.3} dot={false} />
-                            <Line type="monotone" dataKey="growth" name={ACTIVE_STRATEGIES.growth.name.split(' ')[0]} stroke={ACTIVE_STRATEGIES.growth.color} strokeWidth={selectedStrategy === 'growth' ? 4 : 2} opacity={selectedStrategy === 'growth' ? 1 : 0.3} dot={false} />
-                          </LineChart>
-                        </ResponsiveContainer>
+
+                      <div className="lg:col-span-8 flex flex-col gap-6">
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex-grow flex flex-col">
+                          <div className="flex justify-between items-center mb-4">
+                            <h2 className="text-base font-black text-slate-800 flex items-center gap-2"><i className="fa-solid fa-chart-area text-blue-500"></i> 資產成長預測軌跡</h2>
+                          </div>
+                          <div className="flex-grow min-h-[300px] w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <LineChart data={projectionData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                <XAxis dataKey="year" tickFormatter={(v) => `第${v}年`} stroke="#94a3b8" tick={{ fill: '#64748b', fontSize: 11 }} />
+                                <YAxis tickFormatter={(v) => `${(v / 10000).toFixed(0)}萬`} stroke="#94a3b8" tick={{ fill: '#64748b', fontSize: 11 }} width={55} />
+                                <RechartsTooltip formatter={(value) => [formatCurrency(value), '']} contentStyle={{borderRadius: '8px', border: '1px solid #e2e8f0'}} />
+                                <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
+                                <Line type="monotone" dataKey="totalInvested" name="累計投入" stroke="#94a3b8" strokeWidth={2} strokeDasharray="5 5" dot={false} />
+                                <Line type="monotone" dataKey="steady" name={ACTIVE_STRATEGIES.steady.name.split(' ')[0]} stroke={ACTIVE_STRATEGIES.steady.color} strokeWidth={selectedStrategy === 'steady' ? 4 : 2} opacity={selectedStrategy === 'steady' ? 1 : 0.3} dot={false} />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-                      <div className="max-h-[200px] overflow-y-auto rounded-xl border border-slate-100 custom-scrollbar">
-                        <table className="w-full text-xs text-left">
-                          <thead className="bg-slate-50 text-slate-500 font-bold sticky top-0 z-10 uppercase tracking-wider">
-                            <tr>
-                              <th className="py-2.5 px-3 rounded-tl-xl">年份</th>
-                              <th className="py-2.5 px-3">本金</th>
-                              <th className="py-2.5 px-3 text-blue-600">保守</th>
-                              <th className="py-2.5 px-3 text-emerald-600">穩健</th>
-                              <th className="py-2.5 px-3 text-purple-600 rounded-tr-xl">成長</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {projectionData.map((row, idx) => (
-                              <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                                <td className="py-2 px-3 text-slate-500 whitespace-nowrap">第 {row.year} 年</td>
-                                <td className="py-2 px-3 font-bold text-slate-700 font-mono">{formatCurrency(row.totalInvested)}</td>
-                                <td className="py-2 px-3 font-bold text-blue-600 font-mono">{formatCurrency(row.conservative)}</td>
-                                <td className="py-2 px-3 font-bold text-emerald-600 font-mono">{formatCurrency(row.steady)}</td>
-                                <td className="py-2 px-3 font-bold text-purple-600 font-mono">{formatCurrency(row.growth)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+                      <div className="xl:col-span-12 bg-[#0f172a] p-6 rounded-2xl shadow-xl border border-slate-700 relative overflow-hidden flex flex-col">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-5 relative z-10 gap-4">
+                          <div className="flex items-center gap-4">
+                            <h2 className="text-xl font-black text-white flex items-center gap-2">
+                              <i className={`fa-solid fa-satellite-dish text-emerald-400 ${isRefreshing ? 'fa-fade' : ''}`}></i>彭博級實盤掃描
+                            </h2>
+                            {connectionStatus === 'live' && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">連線正常</span>}
+                          </div>
+                          <button onClick={() => fetchRealLiveRadar(selectedStrategy)} disabled={isRefreshing} className="flex items-center gap-2 text-xs font-bold bg-slate-800 text-slate-300 px-4 py-2 rounded-lg border border-slate-600 shadow-sm">
+                            <i className={`fa-solid fa-rotate ${isRefreshing ? 'fa-spin text-emerald-400' : ''}`}></i>刷新
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 relative z-10">
+                          {liveRadar.map((target, idx) => (
+                            <div key={idx} className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 shadow-inner flex flex-col justify-between hover:border-slate-500 transition-colors">
+                              <div className="flex justify-between items-start border-b border-slate-700/60 pb-3 mb-3">
+                                <div><div className="text-slate-400 text-xs font-bold mb-0.5">{target.name}</div><div className="text-white font-black text-2xl">{target.symbol}</div></div>
+                                <div className="text-right">
+                                  <div className={`text-2xl font-mono font-black ${target.change > 0 ? 'text-red-400' : target.change < 0 ? 'text-green-400' : 'text-white'}`}>{target.price}</div>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-4 gap-2 mb-3">
+                                <div className="bg-slate-900/80 rounded p-1.5 text-center" title="【大媽恐慌溫度計】>75代表散戶瘋狂該賣，<35代表散戶絕望該買。">
+                                  <div className="text-[9px] text-slate-500 mb-0.5 flex items-center justify-center gap-1 cursor-help">RSI(14) <i className="fa-regular fa-circle-question"></i></div>
+                                  <div className={`font-mono text-xs font-black ${target.rsi < 35 ? 'text-red-400' : target.rsi > 70 ? 'text-green-400' : 'text-slate-300'}`}>{target.rsi}</div>
+                                </div>
+                                <div className="bg-slate-900/80 rounded p-1.5 text-center" title="【橡皮筋拉扯度】負越深代表跌過頭準備強彈；正太多代表隨時回檔。">
+                                  <div className="text-[9px] text-slate-500 mb-0.5 flex items-center justify-center gap-1 cursor-help">乖離率 <i className="fa-regular fa-circle-question"></i></div>
+                                  <div className={`font-mono text-xs font-black ${target.bias < -3 ? 'text-red-400' : target.bias > 3 ? 'text-green-400' : 'text-slate-300'}`}>{target.bias}%</div>
+                                </div>
+                                <div className="bg-slate-900/80 rounded p-1.5 text-center" title="【高速公路護欄-天花板】股價撞到這裡通常會遇到壓力跌下來。">
+                                  <div className="text-[9px] text-slate-500 mb-0.5 flex items-center justify-center gap-1 cursor-help">BB上軌 <i className="fa-regular fa-circle-question"></i></div>
+                                  <div className="font-mono text-xs font-bold text-orange-400">{target.bbUpper}</div>
+                                </div>
+                                <div className="bg-slate-900/80 rounded p-1.5 text-center" title="【高速公路護欄-地板】股價跌到這裡通常會獲得支撐彈上去。">
+                                  <div className="text-[9px] text-slate-500 mb-0.5 flex items-center justify-center gap-1 cursor-help">BB下軌 <i className="fa-regular fa-circle-question"></i></div>
+                                  <div className="font-mono text-xs font-bold text-emerald-400">{target.bbLower}</div>
+                                </div>
+                              </div>
+                              <div className={`mt-auto p-2.5 rounded-lg border ${target.actionColor} flex flex-col gap-1.5`}>
+                                <div className="flex justify-between items-center"><span className="text-xs font-black">{target.action}</span><div className="flex gap-3 text-[10px] font-mono"><span className="text-emerald-400">🎯 {target.buyPrice}</span><span className="text-orange-400">💰 {target.sellPrice}</span></div></div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                )}
 
-                {/* 下半部：彭博終端機戰情室 */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-                  <div className="xl:col-span-12 bg-[#0f172a] p-6 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.4)] border border-slate-700 relative overflow-hidden flex flex-col">
-                    <div className="absolute top-0 right-[20%] w-64 h-64 bg-emerald-500/10 rounded-full blur-[100px] pointer-events-none"></div>
-                    <div className="absolute bottom-0 left-[10%] w-64 h-64 bg-blue-500/10 rounded-full blur-[100px] pointer-events-none"></div>
+                {/* ===================== TAB 2: 歷史回測實驗室 ===================== */}
+                {activeTab === 'backtest' && (
+                  <div className="animate-[fadeIn_0.3s_ease-in-out] grid grid-cols-1 xl:grid-cols-12 gap-6">
                     
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-5 relative z-10 gap-4">
-                      <div className="flex items-center gap-4">
-                        <h2 className="text-xl font-black text-white flex items-center gap-2">
-                          <i className={`fa-solid fa-satellite-dish text-emerald-400 ${isRefreshing ? 'fa-fade' : ''}`}></i>
-                          彭博級實盤掃描 (API)
+                    {/* 左側：大腦控制台 (佔 3 欄) */}
+                    <div className="xl:col-span-3 bg-slate-900 rounded-2xl shadow-xl border border-slate-700 p-5 flex flex-col">
+                        <h2 className="text-white font-bold mb-4 flex items-center gap-2 border-b border-slate-800 pb-3">
+                            <i className="fa-solid fa-sliders text-blue-400"></i> 演算法控制台
                         </h2>
-                        {connectionStatus === 'live' && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">連線正常</span>}
-                        {connectionStatus === 'error' && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">沙盒阻擋</span>}
-                        {connectionStatus === 'connecting' && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30"><i className="fa-solid fa-spinner fa-spin"></i> 載入中</span>}
-                      </div>
-                      <button 
-                        onClick={() => fetchRealLiveRadar(selectedStrategy)} disabled={isRefreshing}
-                        className="flex items-center gap-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-lg border border-slate-600 transition-colors shadow-sm"
-                      >
-                        <i className={`fa-solid fa-rotate ${isRefreshing ? 'fa-spin text-emerald-400' : ''}`}></i>
-                        {isRefreshing ? '更新中...' : '手動刷新'}
-                      </button>
+                        <p className="text-xs text-slate-400 mb-5 leading-relaxed">
+                            乾爹，拖動滑桿微調您的收割策略。此參數將<span className="text-emerald-400">連動實戰雷達與回測引擎</span>。
+                        </p>
+                        
+                        <div className="space-y-6 flex-grow">
+                            {/* 買進條件 */}
+                            <div className="bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+                                <h3 className="text-xs font-black text-emerald-400 mb-3 uppercase tracking-wider">🛒 抄底進場濾網</h3>
+                                <div className="mb-4">
+                                    <div className="flex justify-between text-xs text-slate-300 mb-1">
+                                      <span className="flex items-center gap-1 cursor-help" title="市場恐慌程度。低於此數值代表散戶都在停損，是我們進場撿屍的好時機。">RSI 跌破 <i className="fa-regular fa-circle-question text-slate-500"></i></span>
+                                      <span className="font-mono text-emerald-400 font-bold">{algoParams.buyRsi}</span>
+                                    </div>
+                                    <input type="range" min="10" max="50" step="1" value={algoParams.buyRsi} onChange={(e) => handleAlgoParamChange('buyRsi', e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500" />
+                                </div>
+                                <div>
+                                    <div className="flex justify-between text-xs text-slate-300 mb-1">
+                                      <span className="flex items-center gap-1 cursor-help" title="橡皮筋拉扯度。跌破月線太遠，隨時會報復性反彈的極限值。">乖離率 跌破 <i className="fa-regular fa-circle-question text-slate-500"></i></span>
+                                      <span className="font-mono text-emerald-400 font-bold">{algoParams.buyBias}%</span>
+                                    </div>
+                                    <input type="range" min="-10" max="0" step="0.5" value={algoParams.buyBias} onChange={(e) => handleAlgoParamChange('buyBias', e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500" />
+                                </div>
+                            </div>
+
+                            {/* 賣出條件 */}
+                            <div className="bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+                                <h3 className="text-xs font-black text-orange-400 mb-3 uppercase tracking-wider">💰 獲利出場濾網</h3>
+                                <div className="mb-4">
+                                    <div className="flex justify-between text-xs text-slate-300 mb-1">
+                                      <span className="flex items-center gap-1 cursor-help" title="市場貪婪程度。高於此數值代表連菜市場大媽都在買，該準備無情倒貨了。">RSI 突破 <i className="fa-regular fa-circle-question text-slate-500"></i></span>
+                                      <span className="font-mono text-orange-400 font-bold">{algoParams.sellRsi}</span>
+                                    </div>
+                                    <input type="range" min="60" max="95" step="1" value={algoParams.sellRsi} onChange={(e) => handleAlgoParamChange('sellRsi', e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500" />
+                                </div>
+                                <div>
+                                    <div className="flex justify-between text-xs text-slate-300 mb-1">
+                                      <span className="flex items-center gap-1 cursor-help" title="橡皮筋拉扯度。漲離月線太遠，隨時會被拉回的極限值，不宜追高。">乖離率 突破 <i className="fa-regular fa-circle-question text-slate-500"></i></span>
+                                      <span className="font-mono text-orange-400 font-bold">+{algoParams.sellBias}%</span>
+                                    </div>
+                                    <input type="range" min="1" max="15" step="0.5" value={algoParams.sellBias} onChange={(e) => handleAlgoParamChange('sellBias', e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-orange-500" />
+                                </div>
+                            </div>
+
+                            {/* 停損條件 */}
+                            <div className="bg-slate-800/50 p-3 rounded-xl border border-red-900/30 shadow-[inset_0_0_15px_rgba(239,68,68,0.05)]">
+                                <h3 className="text-xs font-black text-red-400 mb-3 uppercase tracking-wider flex items-center gap-1.5"><i className="fa-solid fa-shield-virus"></i> 鐵血停損紀律</h3>
+                                <div>
+                                    <div className="flex justify-between text-xs text-slate-300 mb-1">
+                                      <span className="flex items-center gap-1 cursor-help" title="強制斷尾求生。不管任何技術指標，只要買進後帳面虧損達到此設定，系統一律無情停損，保護大老本金。">虧損觸及 <i className="fa-regular fa-circle-question text-slate-500"></i></span>
+                                      <span className="font-mono text-red-400 font-bold">-{algoParams.stopLoss}%</span>
+                                    </div>
+                                    <input type="range" min="2" max="25" step="1" value={algoParams.stopLoss} onChange={(e) => handleAlgoParamChange('stopLoss', e.target.value)} className="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-red-500" />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 relative z-10">
-                      {liveRadar.map((target, idx) => {
-                        const isUp = target.change > 0;
-                        const isDown = target.change < 0;
-                        const changeColor = isUp ? 'text-red-400' : isDown ? 'text-green-400' : 'text-slate-400';
-                        const sign = isUp ? '▲' : isDown ? '▼' : '';
-                        
-                        return (
-                          <div key={idx} className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 shadow-inner flex flex-col justify-between hover:border-slate-500 transition-colors">
-                            <div className="flex justify-between items-start border-b border-slate-700/60 pb-3 mb-3">
-                              <div>
-                                <div className="text-slate-400 text-xs font-bold mb-0.5">{target.name}</div>
-                                <div className="text-white font-black text-2xl tracking-tight">{target.symbol}</div>
+                    {/* 右側：回測主圖與結果 (佔 9 欄) */}
+                    <div className="xl:col-span-9 bg-[#0f172a] rounded-2xl shadow-2xl border border-slate-700 overflow-hidden flex flex-col">
+                      
+                      {/* 回測設定面板 */}
+                      <div className="bg-slate-900/80 p-5 border-b border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-4 w-full md:w-auto">
+                            <div className="flex-grow max-w-[200px] relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"><i className="fa-solid fa-magnifying-glass"></i></span>
+                              <input 
+                                type="text" value={backtestSymbol} onChange={(e) => setBacktestSymbol(e.target.value.replace(/\D/g, ''))}
+                                placeholder="台股代號 (例: 2330)"
+                                className="w-full bg-slate-950 border border-slate-700 text-white rounded-lg py-2.5 pl-10 pr-4 focus:border-purple-500 outline-none font-mono tracking-wider shadow-inner"
+                              />
+                            </div>
+                            <button 
+                              onClick={runBacktest} disabled={isBacktesting || !backtestSymbol}
+                              className="bg-purple-600 hover:bg-purple-500 text-white px-6 py-2.5 rounded-lg font-bold transition-colors disabled:opacity-50 flex items-center gap-2 shadow-lg"
+                            >
+                              {isBacktesting ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-play"></i>}
+                              {isBacktesting ? '運算中' : '啟動印鈔測試'}
+                            </button>
+                        </div>
+
+                        {btResult && (
+                          <div className="flex items-center gap-3">
+                            <button onClick={() => setShowTradeLog(!showTradeLog)} className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-600 transition-colors">
+                              <i className="fa-solid fa-receipt mr-1.5"></i>{showTradeLog ? '隱藏明細' : '列印交易明細'}
+                            </button>
+                            <div className="bg-slate-950 px-4 py-1.5 rounded-xl border border-slate-700 flex gap-4">
+                              <div className="text-center">
+                                <div className="text-[9px] text-slate-500">AI 量化報酬</div>
+                                <div className={`font-mono text-lg font-black ${btResult.totalReturn >= 0 ? 'text-red-400' : 'text-green-400'}`}>{btResult.totalReturn}%</div>
                               </div>
-                              <div className="text-right">
-                                <div className={`text-2xl font-mono font-black ${target.price !== '---' && target.price !== '載入失敗' ? changeColor : 'text-white'}`}>
-                                  {target.price !== '---' && target.price !== '載入失敗' ? target.price : '---'}
-                                </div>
-                                <div className={`text-[11px] font-mono font-bold mt-0.5 ${changeColor}`}>
-                                  {target.price !== '---' && target.price !== '載入失敗' ? `${sign} ${Math.abs(target.change)} (${target.changePercent}%)` : '離線資料'}
-                                </div>
+                              <div className="w-px bg-slate-800"></div>
+                              <div className="text-center">
+                                <div className="text-[9px] text-slate-500">傻瓜死抱報酬</div>
+                                <div className={`font-mono text-lg font-black ${btResult.holdReturn >= 0 ? 'text-slate-200' : 'text-green-400'}`}>{btResult.holdReturn}%</div>
                               </div>
                             </div>
-                            
-                            <div className="grid grid-cols-4 gap-2 mb-3">
-                              <div className="bg-slate-900/80 rounded p-1.5 border border-slate-700/50 text-center">
-                                <div className="text-[9px] text-slate-500 mb-0.5 uppercase tracking-tighter">RSI(14)</div>
-                                <div className={`font-mono text-xs font-black ${target.rsi < 35 ? 'text-red-400' : target.rsi > 70 ? 'text-green-400' : 'text-slate-300'}`}>{target.rsi}</div>
+                          </div>
+                        )}
+                        {btError && <p className="text-red-400 text-xs"><i className="fa-solid fa-triangle-exclamation"></i> {btError}</p>}
+                      </div>
+
+                      {/* 畫面渲染區 */}
+                      {btResult ? (
+                        <div className="flex-grow flex relative">
+                          <div className={`p-5 flex-grow transition-all duration-300 ${showTradeLog ? 'w-2/3' : 'w-full'}`}>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700 flex flex-col justify-center items-center">
+                                <div className="text-[10px] text-slate-400 uppercase tracking-wide">出手次數</div>
+                                <div className="text-xl font-mono font-bold text-white mt-1">{btResult.totalTrades} <span className="text-[10px] text-slate-500">次</span></div>
                               </div>
-                              <div className="bg-slate-900/80 rounded p-1.5 border border-slate-700/50 text-center">
-                                <div className="text-[9px] text-slate-500 mb-0.5 uppercase tracking-tighter">20MA乖離</div>
-                                <div className={`font-mono text-xs font-black ${target.bias < -3 ? 'text-red-400' : target.bias > 3 ? 'text-green-400' : 'text-slate-300'}`}>
-                                  {target.bias !== '--' && target.bias > 0 ? '+' : ''}{target.bias}%
-                                </div>
+                              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700 flex flex-col justify-center items-center">
+                                <div className="text-[10px] text-slate-400 uppercase tracking-wide">勝率</div>
+                                <div className="text-xl font-mono font-bold text-emerald-400 mt-1">{btResult.winRate}%</div>
                               </div>
-                              <div className="bg-slate-900/80 rounded p-1.5 border border-slate-700/50 text-center">
-                                <div className="text-[9px] text-slate-500 mb-0.5 uppercase tracking-tighter">布林壓力</div>
-                                <div className="font-mono text-xs font-bold text-orange-400/90">{target.bbUpper}</div>
+                              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700 flex flex-col justify-center items-center">
+                                <div className="text-[10px] text-slate-400 uppercase tracking-wide">最大回檔 (MDD)</div>
+                                <div className="text-xl font-mono font-bold text-orange-400 mt-1">-{btResult.mdd}%</div>
                               </div>
-                              <div className="bg-slate-900/80 rounded p-1.5 border border-slate-700/50 text-center">
-                                <div className="text-[9px] text-slate-500 mb-0.5 uppercase tracking-tighter">布林支撐</div>
-                                <div className="font-mono text-xs font-bold text-emerald-400/90">{target.bbLower}</div>
+                              <div className="bg-slate-800/80 p-3 rounded-xl border border-slate-700 flex flex-col justify-center items-center">
+                                <div className="text-[10px] text-slate-400 uppercase tracking-wide">最終權益</div>
+                                <div className="text-sm font-mono font-bold text-purple-400 mt-1">{formatCurrency(btResult.finalEquity)}</div>
                               </div>
                             </div>
 
-                            <div className="mb-3">
-                              <div className="flex justify-between text-[8px] text-slate-500 mb-1 uppercase font-bold tracking-wider">
-                                <span>超賣 (0)</span><span>RSI 動能儀表</span><span>超買 (100)</span>
+                            <div className="h-[350px] w-full bg-slate-900 rounded-xl border border-slate-700 p-3 pt-5">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <LineChart data={btResult.chartData}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                                  <XAxis dataKey="date" stroke="#475569" tick={{ fill: '#475569', fontSize: 10 }} minTickGap={50} axisLine={false} tickLine={false} />
+                                  <YAxis stroke="#475569" tick={{ fill: '#475569', fontSize: 10 }} domain={['auto', 'auto']} tickFormatter={(v) => `${(v/10000).toFixed(0)}w`} axisLine={false} tickLine={false} width={45} />
+                                  <RechartsTooltip contentStyle={{backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '8px', color: '#fff'}} itemStyle={{fontWeight: 'bold', fontFamily: 'monospace'}} />
+                                  <Legend verticalAlign="top" height={30} wrapperStyle={{ fontSize: '11px' }} />
+                                  <Line type="stepAfter" dataKey="量化策略權益" stroke="#a855f7" strokeWidth={2.5} dot={false} activeDot={{r: 5, fill: '#d8b4fe', strokeWidth: 0}} />
+                                  <Line type="monotone" dataKey="傻瓜死抱權益" stroke="#334155" strokeWidth={2} strokeDasharray="4 4" dot={false} />
+                                </LineChart>
+                              </ResponsiveContainer>
+                            </div>
+                          </div>
+
+                          {/* 📜 交易明細滑動面板 */}
+                          {showTradeLog && (
+                            <div className="w-1/3 border-l border-slate-700 bg-slate-900/50 flex flex-col animate-[fadeIn_0.2s]">
+                              <div className="p-3 border-b border-slate-700 bg-slate-800/80 sticky top-0">
+                                <h3 className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                                  <span><i className="fa-solid fa-list-ul mr-1.5"></i> AI 操作黑盒子解密</span>
+                                  <span className="text-[10px] text-slate-500 bg-slate-900 px-2 py-0.5 rounded">共 {btResult.tradeLog.length} 筆</span>
+                                </h3>
                               </div>
-                              <div className="h-1.5 w-full bg-slate-900 rounded-full overflow-hidden relative border border-slate-700/50">
-                                <div className="absolute inset-0 bg-gradient-to-r from-red-500 via-slate-500 to-green-500 opacity-40"></div>
-                                {target.rsi !== '--' && (
-                                  <div className="absolute top-0 bottom-0 bg-white shadow-[0_0_8px_#fff] rounded-full" style={{ left: `${Math.min(Math.max(target.rsi, 0), 100)}%`, width: '4px', transform: 'translateX(-2px)' }}></div>
+                              <div className="flex-grow overflow-y-auto p-3 space-y-2 dark-scrollbar max-h-[445px]">
+                                {btResult.tradeLog.length === 0 ? (
+                                  <div className="text-center text-slate-600 text-xs py-10">此期間未觸發任何買賣訊號</div>
+                                ) : (
+                                  btResult.tradeLog.map((log, i) => (
+                                    <div key={i} className={`p-2.5 rounded-lg border text-xs flex justify-between items-center shadow-sm ${
+                                      log.type.includes('買進') ? 'bg-emerald-900/20 border-emerald-800/50 text-emerald-200' :
+                                      log.type.includes('停損') ? 'bg-red-900/20 border-red-800/50 text-red-200' :
+                                      'bg-orange-900/20 border-orange-800/50 text-orange-200'
+                                    }`}>
+                                      <div className="flex flex-col gap-1">
+                                        <span className="font-mono text-[9px] opacity-70">{log.date}</span>
+                                        <span className="font-bold">{log.type}</span>
+                                      </div>
+                                      <div className="text-right flex flex-col gap-1">
+                                        <span className="font-mono font-bold">${log.price}</span>
+                                        <span className={`font-mono font-black text-[10px] ${log.returnVal.includes('-') ? 'text-red-400' : log.returnVal !== '-' ? 'text-green-400' : 'text-slate-500'}`}>{log.returnVal}</span>
+                                      </div>
+                                    </div>
+                                  ))
                                 )}
                               </div>
                             </div>
-                            
-                            <div className={`mt-auto p-2.5 rounded-lg border ${target.actionColor} flex flex-col gap-1.5`}>
-                              <div className="flex justify-between items-center">
-                                <span className="text-xs font-black tracking-wide uppercase">{target.action}</span>
-                                <div className="flex gap-3 text-[10px] font-mono">
-                                  <span className="text-emerald-400" title="抄底價">🎯 {target.buyPrice}</span>
-                                  <span className="text-orange-400" title="停利價">💰 {target.sellPrice}</span>
-                                </div>
-                              </div>
-                              <div className="text-[10px] opacity-85 leading-tight font-medium">
-                                <i className="fa-solid fa-bolt mr-1 opacity-70"></i>{target.advice}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex-grow flex flex-col items-center justify-center text-slate-600 p-10">
+                          <i className="fa-solid fa-microchip text-5xl mb-4 opacity-40"></i>
+                          <p className="font-bold">等待乾爹下達演算指令</p>
+                          <p className="text-xs mt-2 max-w-sm text-center">調整左側「演算法控制台」的過濾參數，並點擊執行，系統將印出您的專屬獲利矩陣。</p>
+                        </div>
+                      )}
                     </div>
                   </div>
-                </div>
-
+                )}
               </div>
             </div>
           );
